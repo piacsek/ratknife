@@ -1,0 +1,25 @@
+[package]
+name = "ratknife"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.98"
+license = "MIT"
+description = "Cut releases, not corners: one shared toolkit for every Rust TUI"
+repository = "https://github.com/piacsek/ratknife"
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+cast_possible_truncation = "warn"
+cast_sign_loss = "warn"
+cast_possible_wrap = "warn"
+cast_lossless = "warn"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
