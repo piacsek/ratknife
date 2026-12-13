@@ -1,6 +1,6 @@
 # .github
 
-The CI workflows and the branch protection around them, the issue forms, and the release
+The CI workflows and the branch protection around them, and the release
 internals (Releasing internals, below). What a pull request author needs to release is in Releasing
 in the root `AGENTS.md`. The workflows, scripts and most of the learnings below come from conveyor,
 a sibling project by the recipe's author; a number measured there says so.
@@ -9,7 +9,7 @@ a sibling project by the recipe's author; a number measured there says so.
 
 `.github/workflows/ci.yml` runs on every push to `main` and every pull request: a `check` job
 (`cargo fmt --check`, clippy `-D warnings` and `cargo test`, both with `--locked`), an `audit` job
-(`cargo audit`), and the flake build behind its `paths` and `flake-ok` jobs (below).
+(`cargo audit`).
 `tests/scripts/ci_workflow.rs` pins the `check` job step by step. Learnings from conveyor's CI
 speed-up, when its pipeline went from about 3 min 20 s to 37 s:
 
@@ -32,55 +32,15 @@ speed-up, when its pipeline went from about 3 min 20 s to 37 s:
 - **Trade-off taken.** `rustsec/audit-check` opens a GitHub issue when a new advisory hits
   `main`; with plain `cargo audit` a red `audit` check is the only signal. Add a `schedule`
   trigger if advisories should be caught between pushes.
-- **The flake build reports as one gate job, `flake-ok`, and runs only when its inputs change.**
-  Three jobs: `paths` runs `scripts/flake-build-needed.sh` against the base (`HEAD^1` of GitHub's
-  merge commit on a pull request, `github.event.before` on a push) and outputs `build=true` or
-  `build=false`; `flake` runs `nix build` and `--version` on `ubuntu-latest` and `macos-latest`
-  unless that output is `false`; `flake-ok` (`needs: [paths, flake]`, `if: always()`) runs
-  `scripts/flake-ok.sh` and passes only when the build succeeded, or was skipped because `paths`
-  succeeded and said `false`. A failed or cancelled leg fails it, and so does a run cancelled
-  before the build. The inputs are the one list in `scripts/flake-inputs.sh`: `src/`,
-  `Cargo.toml`, `Cargo.lock`, `CHANGELOG.md`, `rust-toolchain.toml`, `flake.nix`, `flake.lock`,
-  `ci.yml` and the three flake scripts; `tests/scripts/flake_inputs.rs` fails while a path `flake.nix` names is
-  missing from it, or while `flake.nix` names `./.` anywhere but the fileset's `root` or builds a
-  path with `+ "/…"`. `CHANGELOG.md` is an input because the binary bundles it (the
-  `changelog` subcommand). The paths travel NUL-separated (`git diff -z`, `grep -z`), so a name git would quote
-  still matches. A failure to decide (no base, a base the shallow checkout lacks, a failing `git`
-  or `grep`, a failed `paths` job) builds, never skips, and `paths` logs the reason on stderr.
-  Why not simpler: a workflow-level `paths:` filter leaves a required check pending forever when
-  the workflow never starts, and a skipped matrix job reports under its unexpanded name, so
-  neither the workflow nor the legs can be what the ruleset requires; only the one gate job is.
-  `flake-ok` exists to be required: a merge to `main` is released unattended, `stable-build`
-  builds the flake on Linux only, and nothing after the merge builds it on macOS. Requiring it is
-  the owner's step (see the ruleset bullet). The cost once it is: a Nix, nixpkgs or
-  `cache.nixos.org` outage, or a stalled macOS runner, blocks every pull request that touches the
-  flake's inputs; the way out is the one the ruleset bullet gives. No Nix store cache: the build
-  is the crate and its dependencies from source, which a store cache would not skip for a changed
-  `Cargo.lock` or `src/`.
-- **The flake builds with the Rust of `rust-toolchain.toml`**, through the locked
-  `rust-overlay`, rustfmt and clippy included, as the file lists them, in the file's `minimal`
-  profile (the default one adds `rust-docs`, whose unpacking cost conveyor's macOS job one to two
-  minutes; `dtolnay/rust-toolchain` installs `minimal` anyway). The overlay only knows the Rust
-  releases up to its locked commit, so every toolchain bump updates the locked `rust-overlay` in
-  `flake.lock` in the same pull request (the command is under Development in the root
-  `AGENTS.md`). The `version` check refuses a channel change that keeps the locked revision (see
-  Releasing internals). Without the update this job, and `stable-build` after the merge, fail to
-  evaluate the new channel (`error: Stable <version> is not available`). `stable-build` builds the
-  same flake, so it never builds with another Rust than the gates. Nixpkgs 26.11 dropped
-  `x86_64-darwin`, so the flake offers `x86_64-linux`, `aarch64-linux` and `aarch64-darwin`; an
-  Intel Mac keeps the tarball.
 - **Pins.** Every action stays pinned to a commit SHA with the tag in a trailing comment (see
   Releasing internals below for how to bump one).
 - **`main` is protected by a ruleset** (`main`, id 29394436, Settings → Rules): a pull request,
   the required status checks `check` and `audit` with the branch up to date with `main` before
   it merges (`strict_required_status_checks_policy: true`), linear history, squash as the only
   merge method, no force-push or deletion, and no bypass for anyone. `version` is required once
-  it reports on `main`: rerunning `tui_repo` after the phase 0 merge adds it, since a required
-  check that never reports blocks every merge and a `pull_request_target` workflow cannot report
-  on the pull request that adds it. `tui_repo` only ever adds `check`, `audit` or `version` to
-  this ruleset; it never removes or reorders a rule. `flake-ok` reports on every pull request but
-  is not required: adding it is the owner's step by hand, outside this repository. Which checks
-  the ruleset requires now:
+  it reports on `main` (see Owner steps), since a required check that never reports blocks every
+  merge and a `pull_request_target` workflow cannot report on the pull request that adds it.
+  Which checks the ruleset requires now:
 
   ```bash
   gh api repos/piacsek/ratknife/rulesets/29394436 --jq '.rules[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context'
@@ -110,7 +70,7 @@ speed-up, when its pipeline went from about 3 min 20 s to 37 s:
   exercised only after it merges, and the pull request that adds the workflow is not checked at
   all. That is this repository's phase 0 pull request: `main` holds neither the workflow nor the
   script before it merges, so its proof is `scripts/version-check.sh origin/main HEAD` run locally
-  before it is marked ready (see `plans/phase-0-foundations.md`). The job checks out `main` (the event's default ref), fetches
+  before it is marked ready. The job checks out `main` (the event's default ref), fetches
   the `v*` tags and `refs/pull/<number>/head` (which exists in the base repository for a fork
   too), and runs `scripts/version-check.sh HEAD <head sha>`. The pull request is only data: the
   script reads it with `git diff` against the merge base and `git show`, never checks it out and
@@ -176,7 +136,7 @@ speed-up, when its pipeline went from about 3 min 20 s to 37 s:
   `main` at its head and releases every fragment pending since the newest tag. The decisions live
   in `scripts/release-tag.sh` (resume an unfinished tag, else tag what is pending, else nothing)
   with its tests in `tests/scripts/release_tag.rs`; the YAML only wires jobs. The `tag` job is the
-  only one besides `publish` and `stable` with `contents: write`, which it uses to push one tag
+  only one besides `publish` with `contents: write`, which it uses to push one tag
   with the job's own token; a push made with that token starts no workflow, so the build and
   publish jobs run in the same run, from the tag. Both first run
   `scripts/release-unfinished.sh <tag>` and skip their other steps when the release is already
@@ -186,45 +146,8 @@ speed-up, when its pipeline went from about 3 min 20 s to 37 s:
   Nothing is ever pushed to `main` (the ruleset has no bypass actor, so nothing could be). The
   attestation is skipped in a private repository, so the same file can be proven in a private
   throwaway repository, as conveyor's was.
-- **The `stable-build` and `stable` jobs of `release.yml` reconcile, they do not replay.** They
-  move the `stable` branch, which `nix profile install github:piacsek/ratknife/stable` reads, to
-  the commit of the newest release, in two jobs so the one that runs the tag's code holds no write
-  token.
-  `stable-build` (`contents: read`) runs after `publish` in every run that is not cancelled
-  (`needs: [tag, publish]`, `if: !cancelled()`): `scripts/stable-version.sh` picks the newest
-  published `complete` release above the version in `Cargo.toml` on `stable` (a 404 means no
-  `stable` yet, which is the state before the first release), nothing otherwise; only then does
-  it check out that tag without keeping a credential, install Nix, `nix build` it and refuse
-  unless `./result/bin/ratknife --version` prints `ratknife <version>`. Its `version` output is set
-  by that build step, so it is empty unless the build passed. `stable` (`contents: write`, no
-  Nix, nothing of the tag run) starts only when `stable-build` succeeded with a version, asks
-  `stable-version.sh` again, and pushes the tag's commit to `refs/heads/stable`, forced (release
-  commits are siblings, not descendants), only when the answer is still the version that built.
-  `concurrency: stable` (no cancelling) on the `stable` job is a second guard next to the
-  workflow's own group. The job's own `GITHUB_TOKEN` is enough: the ruleset covers only the
-  default branch, and a push with that token starts no workflow. Branch cleanup never touches
-  `stable`: it is never the head of a pull request. No `github.repository` guard: a fork's
-  `stable` follows the fork's releases.
-- **A pull request's branch is deleted when it merges or closes.** Merged: the repository
-  setting `delete_branch_on_merge`. Closed without merging: GitHub has no setting, so
-  `.github/workflows/delete-closed-branch.yml` runs on `pull_request_target: closed` and deletes
-  the head branch with the job's own token (`contents: write` on that job only).
-  `pull_request_target`, not `pull_request`: GitHub starts no `pull_request` workflow for a pull
-  request that conflicts with its base, which is what an abandoned branch usually does. That event
-  runs the workflow as it is on `main` with a write token, so a change to it is only exercised
-  after it merges, and it must never check out or run the pull request's code (there is no
-  checkout, so no action to pin). It leaves the branch alone when the pull request merged, comes
-  from a fork, has the default branch as its head, still has another open pull request, or moved
-  after the close (its tip is no longer the pull request's head sha). The delete is a
-  `git push --force-with-lease=<ref>:<head sha>`, so a push landing between the read and the
-  delete is refused by GitHub instead of lost; the REST delete takes no expected sha, and
-  `gh api` does not escape a branch name in a path (`fix#1` read `fix`). A closed pull request is
-  reopened with GitHub's "Restore branch" button first. The open pull request check is a
-  snapshot: closing and reopening one to retrigger CI loses the branch when the reopen comes
-  after the job has looked, so push an empty commit or rerun the checks instead.
-  `tests/scripts/delete_closed_branch_workflow.rs` pins the trigger, the guards and the lease.
-  Known and left: an open pull request whose **base** is the deleted branch is closed by GitHub
-  (branches here are cut from `origin/main`, never stacked).
+- **A merged pull request's branch is deleted** by the repository setting
+  `delete_branch_on_merge`. A branch closed without merging is deleted by hand.
 - **No tag ruleset guards `v*` tags; the owner can still push or delete one by hand.** In
   conveyor, a tag ruleset letting only the release workflow's `GITHUB_TOKEN` create `v*` tags
   could not be tried: the private throwaway repository's plan refused rulesets. GitHub's ruleset
@@ -239,28 +162,9 @@ speed-up, when its pipeline went from about 3 min 20 s to 37 s:
   there cargo updating the lock is how the lock gets written, and the change shows up in
   `git status`.
 - **Known and left: `check` builds and tests on Linux only.** The tests never run on macOS. A
-  change that breaks only the macOS build fails the macOS leg of `flake` and so `flake-ok` before
-  the merge; one that builds there but fails only in the release run's `build` job (its own
-  flags or target) merges and fails after its tag is pushed; that is the "newest tag can never
+  change that breaks only the macOS build, or fails only in the release run's `build` job (its
+  own flags or target), merges and fails after its tag is pushed; that is the "newest tag can never
   build" case in Releasing internals below.
-
-## Issues and Discussions
-
-`.github/workflows/sweep.yml` runs on a push to `main` that touches `plans/` and calls
-`scripts/sweep-issue.sh`: when the next phase number (the highest `plans/phase-N-*.md` plus one)
-is a multiple of 5, it opens the issue "Sweep due before phase N" with `scripts/sweep-report.sh`
-as its body, unless an issue of that exact title exists, open or closed. Its job holds
-`contents: read` and `issues: write` and nothing else: it never pushes, so it cannot backfill
-`plans/metrics.md` itself. It reads only files merged into `main` and takes no input from a pull
-request. Not a required check: a failed run delays a reminder, never a merge.
-`tests/scripts/sweep.rs` pins the workflow text and the scripts.
-
-`CONTRIBUTING.md` sits here rather than at the top: GitHub reads it from `.github/`. `ISSUE_TEMPLATE/`
-holds two issue forms, `bug_report.yml` (labelled `bug`) and `feature_request.yml` (labelled
-`enhancement`); both open with a reminder not to paste private names. `config.yml` turns blank
-issues off and links questions to the Q&A category of Discussions. Discussion categories cannot
-be created through the API; they are set by hand under Settings. Starter issues carry
-`good first issue` or `help wanted`, and `PLAN.md` names the issue each backlog item became.
 
 ## Releasing internals
 
@@ -284,7 +188,6 @@ Each case is a test in `tests/scripts/`:
 | `version-check.sh` | no refusal for the missing tag; repeats are checked against nothing released | `version_check.rs` |
 | `release-unfinished.sh`, `releases.sh` | answer `missing` for a release that does not exist | `release_unfinished.rs` |
 | `previous-tag.sh` | prints `previous_tag=` (empty) for the lowest tag, which the release action treats as unset | `previous_tag.rs` |
-| `stable-version.sh` | reads a 404 as "no `stable` yet" and picks the newest complete release | `stable_version.rs` |
 
 A clone without its tags reads as "never released" too. The release and version workflows fetch
 every `v*` tag before running the scripts, so only a local run can see that state.
@@ -336,12 +239,6 @@ what to do instead, when:
   as `refuse_repeats` compares, naming both files; before any release, every fragment on `main`
   counts): once the two land in different releases the later release run would refuse on every
   run, and with `changes/` add-only nobody could repair it;
-- it changes the `channel` under `[toolchain]` of `rust-toolchain.toml` and `flake.lock` at its
-  head locks no new `rust-overlay` revision. Both files are read from the fork point and the head
-  with `git cat-file`, nothing of the head runs: the channel with `awk`, the revision with `jq` as
-  the `locked.rev` of the node the root's `rust-overlay` input names. It refuses when the head's
-  revision equals the fork point's, or when the head has none. Without `jq` on `PATH` a channel
-  change is refused rather than passed (the `ubuntu-latest` runner carries `jq`);
 - a path it changes feeds the binary (`scripts/feeds-binary.sh`, a rename counting both of its
   paths, `CHANGELOG.md` left out since it is refused anyway) and it adds no fragment.
 
@@ -369,7 +266,7 @@ checks out `main` at its current head, not the commit that started it, fetches e
    `::warning::`. With no tag at all there is nothing to resume and `gh` is not called.
 2. Otherwise `scripts/next-version.sh` reads the fragments added since that tag (since the empty
    tree when there is none); none means nothing to release: `build` and `publish` are skipped,
-   `stable-build` still runs and only reconciles, and the run is green.
+   and the run is green.
 3. Otherwise `scripts/release-commit.sh` writes the version into `Cargo.toml` and `Cargo.lock` and
    a `CHANGELOG.md` with the new section above the last tag's (the new section alone for the
    first release). Before the changelog it reads `Cargo.toml` with the `build` job's own line and
@@ -378,7 +275,7 @@ checks out `main` at its current head, not the commit that started it, fetches e
    pushed. The `tag` job installs no toolchain: it calls the rustup `cargo` that GitHub's
    `ubuntu-latest` image carries, on the image's preinstalled `stable`. The pin of
    `rust-toolchain.toml` is deliberately not applied there: the job sets
-   `RUSTUP_TOOLCHAIN: stable` (pinned by `tests/toolchain.rs`), because otherwise rustup would
+   `RUSTUP_TOOLCHAIN: stable`, because otherwise rustup would
    download the pinned toolchain before `cargo metadata`, a new network step in the job that
    pushes the tag, whose failure would stop the release. `cargo metadata --no-deps` only reads the
    manifest, so any recent cargo answers the same. The confirmation is skipped silently when cargo
@@ -423,12 +320,7 @@ new run reads the head of `main` with the current workflow file and, when the ne
 unfinished (no release, a draft, or an asset missing), finishes it and releases nothing new in
 that run, so fragments merged meanwhile wait for the run after it (dispatch one more if nothing
 else is coming). A rerun (`gh run rerun <id> --failed`) still works but replays the old run: the
-workflow file of its commit, and the tag its `tag` job chose then. If `stable-build` or `stable`
-fails, `stable` stays on the release before and every later run tries again. A failed `nix build`
-at a tag is never fixed at that tag: land the fix on `main` through a pull request with a
-fragment, and the release it makes moves `stable` past the broken one. A failure of `gh`, of the
-Nix install or of the toolchain download in `nix build` is fixed by starting a new run. `stable`
-is never pushed by hand.
+workflow file of its commit, and the tag its `tag` job chose then.
 
 **When the newest tag can never build** (its commit does not compile, or its `Cargo.lock` is
 stale, so every run resumes it and fails again): the tag has no published release, so the rule
@@ -447,18 +339,18 @@ The first command only applies when a draft exists.
 
 Every action is pinned to a commit SHA with the tag in a trailing comment; bump pins with
 `gh api repos/<owner>/<repo>/git/ref/tags/<tag>`. Workflows default to `contents: read`; only the
-`tag` job (pushes the tag), `stable` (pushes the `stable` branch, while `stable-build` that builds
-the tag stays read-only), `publish` (`contents: write`, `id-token` and `attestations: write` for
-`actions/attest-build-provenance`), the delete job of `delete-closed-branch.yml` and the issue job
-of `sweep.yml` get more.
-
-Installed copies: dev builds are only reachable as `ratknife-dev`.
+`tag` job (pushes the tag) and `publish` (`contents: write`, `id-token` and `attestations: write`
+for `actions/attest-build-provenance`) get more.
 
 ## Owner steps
 
 Steps only the owner takes, by hand, outside this repository:
 
-- After that merge: rerun `tui_repo ratknife`, which adds `version` to the ruleset's required
-  checks (`check` and `audit` are required from the start) and changes nothing else that is
-  already set up. Requiring `flake-ok` stays a choice made by hand (see the ruleset bullet under
-  CI).
+- After the phase 0 merge, add `version` to the required checks of the `main` ruleset
+  (`check` and `audit` are required from the start):
+
+  ```bash
+  gh api repos/piacsek/ratknife/rulesets/29394436 --jq '{rules: [.rules[] | if .type == "required_status_checks" then .parameters.required_status_checks += [{context: "version"}] else . end]}' > rules.json
+  gh api -X PUT repos/piacsek/ratknife/rulesets/29394436 --input rules.json
+  rm rules.json
+  ```

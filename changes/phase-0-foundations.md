@@ -1,3 +1,3 @@
 kind: fix
 
-- ratknife installs from a release tarball, from source or with Nix, and answers `--version`, `--help` and `changelog`.
+- ratknife installs from a release tarball and answers `--version` and `--help`.
