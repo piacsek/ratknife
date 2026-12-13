@@ -5,8 +5,8 @@
 ratknife starts as a public repository holding only its bootstrap commit. This phase renders the
 template of the `rust_tui` recipe (which descends from conveyor, an earlier project by the
 recipe's author) with everything that works without a product: the agent guidelines, the
-guardrails, CI, and the automatic release that tags, builds, attests and publishes a binary, updates a
-Homebrew formula and moves a `stable` branch for the Nix flake. The binary itself only answers
+guardrails, CI, and the automatic release that tags, builds, attests and publishes a binary and
+moves a `stable` branch for the Nix flake. The binary itself only answers
 `--help`, `-h`, `help`, `--version`, `-V`, `version` and `changelog`; Phase 1 defines what ratknife
 is.
 
@@ -55,7 +55,6 @@ at version 0.0.0, and the released changelog is empty.
 | `version-check.sh` | no refusal for the missing tag; repeats are checked against nothing released |
 | `release-unfinished.sh`, `releases.sh` | already answer `missing` for a release that does not exist |
 | `previous-tag.sh` | already prints `previous_tag=` (empty) for the lowest tag |
-| `formula-version.sh` | already reads a 404 as "no formula yet" and picks the newest complete release |
 | `stable-version.sh` | already reads a 404 as "no stable branch yet" and picks the newest complete release |
 
 A clone without its tags reads as "never released" too. The release and version workflows fetch
@@ -67,8 +66,8 @@ every `v*` tag before running the scripts, so only a local run can see that stat
   with their script tests; the workflows; issue forms, PR template, CONTRIBUTING; the two skills;
   `scripts/truecolor.py` and the screenshot rules of the root `AGENTS.md`.
 - Adapted: the root `AGENTS.md`, `.github/AGENTS.md` and `tests/AGENTS.md` keep the process
-  rules and drop the product; the formula has no `depends_on "gh"` and tests only `--version` and
-  an unknown argument; the meta-tests count phases from 0; `scripts/screenshots.sh` keeps
+  rules and drop the product; the Homebrew tap, its formula scripts and the `tap` job are gone,
+  since ratknife is a crate projects depend on, not an app to install; the meta-tests count phases from 0; `scripts/screenshots.sh` keeps
   conveyor's capture (tmux, `truecolor.py`, freeze, headless Chrome) and shoots one image,
   `docs/help.png`, of `ratknife --help` instead of four views of a demo.
 - Left out: conveyor's product code, product tests and fixtures, its plans, changelog, fragments
@@ -86,7 +85,7 @@ every `v*` tag before running the scripts, so only a local run can see that stat
 ## Outcome
 
 - ratknife has conveyor's process and pipeline, renamed: gates, scrub check, ship, dev-install,
-  the release queue (tag, build, attest, publish, tap, `stable`), the `version` check, the
+  the release queue (tag, build, attest, publish, `stable`), the `version` check, the
   flake build, the sweep issue, branch cleanup, the two skills, the issue forms and the three
   `AGENTS.md` files. The binary answers `--help`, `-h`, `help`, `--version`, `-V`, `version` and
   `changelog` and nothing else.
@@ -103,9 +102,7 @@ every `v*` tag before running the scripts, so only a local run can see that stat
 - Not in conveyor's form: `gates.sh` runs no tmux e2e tests; `tests/dead_code.rs` allows
   `dead_code` nowhere, since there is no `tests/support/` module; the `check` job runs
   `cargo test --locked` without `--include-ignored`.
-- Owner steps, outside this repository: before merging, set `TAP_TOKEN` (the merge starts the
-  first release run, whose `tap` job fails without it); after merging, rerun `tui_repo ratknife`,
-  which adds `version` to the ruleset's required checks.
+- Owner steps, outside this repository: after merging, rerun `tui_repo ratknife`, which adds `version` to the ruleset's required checks.
 - Review: none. A script rendered a template that was reviewed where it came from; no agent took
   part in this phase.
 

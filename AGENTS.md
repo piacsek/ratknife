@@ -63,12 +63,10 @@ scripts/version-check.sh      `<base> <head>`: the `version` job of `version.yml
 scripts/next-version.sh       prints the version the pending fragments ask for, nothing when none is pending
 scripts/release-commit.sh     `<version>`: writes the release into `Cargo.toml`, `Cargo.lock` and `CHANGELOG.md` and confirms it reads back; commits nothing
 scripts/release-rewrite.sh    sourced, not run: the release rewrite both `release-commit.sh` and `version-check.sh` use
-scripts/releases.sh           sourced, not run: the state of a tag's release, and the newest complete release above a version (`formula-version.sh` and `stable-version.sh`)
+scripts/releases.sh           sourced, not run: the state of a tag's release, and the newest complete release above a version (`stable-version.sh`)
 scripts/release-unfinished.sh `<tag>`: whether `build` and `publish` still have work, so a rerun never rebuilds a published release
 scripts/previous-tag.sh       `<tag>`: the highest `vX.Y.Z` tag below it, read with `gh`, which `publish` names as the previous release for the generated notes
 scripts/release-tag.sh        the `tag` job of `release.yml` (refuses outside GitHub Actions): resume an unfinished tag, else tag what is pending, else nothing
-scripts/homebrew-formula.sh   prints the tap formula for a released version
-scripts/formula-version.sh    the `tap` job's decision; never a version below the formula's
 scripts/stable-version.sh     the `stable-build` and `stable` jobs' decision, asked by both: the release the `stable` branch moves to, never below the version it holds
 scripts/sweep-report.sh       `[<first phase>]`: the sweep's data from `plans/`, as Markdown; counts and groups, judges nothing
 scripts/screenshots.sh        renders docs/help.png from `ratknife --help`, plus one `shoot` per extra view (truecolor.py converts ANSI)
@@ -86,7 +84,7 @@ tests/           outside-in: `tests/cli.rs` runs the real binary;
                  `tests/dead_code.rs` fails while a `pub` item under `src/` has its name nowhere else in `src/` (a name scan, not a resolver) and is not on its `SEAMS` list, while a seam on that list is no longer declared or used by a test, or while a `dead_code` attribute sits anywhere under `src/` or `tests/`, naming each;
                  a test file that outgrows the limit becomes a folder (`tests/<name>/main.rs` plus one file per topic), so it stays one binary
 tests/AGENTS.md  the testing traps hit so far
-.github/AGENTS.md CI: what the workflows run and why (`check`, `audit`, the flake build, the `version` check, the release queue, the tap, `stable`), the `main` ruleset, branch cleanup, the sweep issue, the issue forms and Discussions; the release internals, the first release from zero tags included
+.github/AGENTS.md CI: what the workflows run and why (`check`, `audit`, the flake build, the `version` check, the release queue, `stable`), the `main` ruleset, branch cleanup, the sweep issue, the issue forms and Discussions; the release internals, the first release from zero tags included
 .github/pull_request_template.md  `## Summary` and `## Changes`: the body `ship.sh` opens a draft PR with
 .github/ISSUE_TEMPLATE/       the bug report and feature request forms, and `config.yml` sending questions to Discussions
 .github/CONTRIBUTING.md       where a newcomer starts: points here, to `scripts/gates.sh`, `scripts/ship.sh` and the fragment rule, restates none of them
@@ -102,13 +100,13 @@ next to the code; read the one for a directory before changing anything in it.
 | File | What it holds | Read it |
 | --- | --- | --- |
 | `tests/AGENTS.md` | the testing traps hit so far | before writing or debugging a test, a shim or a launcher of the binary |
-| `.github/AGENTS.md` | CI: what the workflows run and why (`check`, `audit`, the flake build, the `version` check, the release queue, the tap, `stable`), the `main` ruleset and its required checks, the unguarded `v*` tags, branch cleanup, the sweep issue, the issue forms and Discussions; the release internals: the first release from zero tags, every refusal of the `version` check, the release run, recovering a failed or stuck run, pins and permissions | before touching `.github/` (the issue forms and `CONTRIBUTING.md` included), a required check or a release script, or when a release run fails |
+| `.github/AGENTS.md` | CI: what the workflows run and why (`check`, `audit`, the flake build, the `version` check, the release queue, `stable`), the `main` ruleset and its required checks, the unguarded `v*` tags, branch cleanup, the sweep issue, the issue forms and Discussions; the release internals: the first release from zero tags, every refusal of the `version` check, the release run, recovering a failed or stuck run, pins and permissions | before touching `.github/` (the issue forms and `CONTRIBUTING.md` included), a required check or a release script, or when a release run fails |
 
 ## Behaviour that is easy to break
 
 - **`--help`/`-h`/`help` and `--version`/`-V`/`version`** print to stdout and exit 0; anything
-  else, no argument included, prints the usage to stderr and exits 1. The Homebrew formula's
-  `test` block and the `flake` and `stable-build` jobs rely on both.
+  else, no argument included, prints the usage to stderr and exits 1. The `flake` and
+  `stable-build` jobs rely on both.
 - **`changelog`** prints the bundled `CHANGELOG.md` to stdout and exits 0: the heading alone in a
   build from `main`, every release in a release build. `tests/changelog.rs` holds the rules a
   release entry must meet, and `the_changelog_has_a_real_entry_for_the_crate_version` checks that a
@@ -142,7 +140,7 @@ impact.
 `README.md` is minimal and holds only what a user needs, in this order and nothing else: the
 `# ratknife` heading, the one line "Cut releases, not corners: one shared toolkit for every Rust TUI.", then `## Installation`, `## Usage`
 and `## Development`, with no subsection. `tests/readme.rs` fails when that shape changes, when
-the tap, the Nix or the source install line (built from `stable`) goes, or when the usage stops showing `--version` and `--help`.
+the Nix or the source install line (built from `stable`) goes, or when the usage stops showing `--version` and `--help`.
 Feature depth belongs in the `AGENTS.md` files, not there.
 **Every visible change to the main interface shows in `docs/details.png`**, from the phase that
 gives ratknife its first interface: a new or changed line, glyph, bar, title, column or footer
@@ -197,8 +195,8 @@ nearest the code the guideline is about.
      its fragment `changes/<branch>.md` is on it (no version bump, no `CHANGELOG.md` edit). Re-read
      the PR title and body, fix what went stale, `gh pr ready`, wait for CI green.
   5. Squash-merge, the only method `main` allows. Watch the `release` run the merge starts to
-     green; with a fragment, check the release holds the six assets and the tap formula names
-     the new version (see "Releasing"). Never tag by hand.
+     green; with a fragment, check the release holds the six assets and `stable` names the new
+     version (see "Releasing"). Never tag by hand.
   6. Remove the worktree and report what shipped, with the release link and the times the
      branch could not record (see "Time and tokens").
   Stop and ask instead of proceeding when: a gate fails for a reason the change did not
@@ -322,7 +320,7 @@ nearest the code the guideline is about.
   cherry-pick of the new work. The squash into `main` leaves the merge commit behind anyway.
   Squash is the only method partly for this reason: a rebase-merge, which replays the branch's
   own commits and drops its merge commits, could land a tree the `version` check never judged.
-- **Two binaries.** `ratknife` on PATH is the Homebrew release; `ratknife-dev` is a working
+- **Two binaries.** `ratknife` on PATH is an installed release; `ratknife-dev` is a working
   tree (`scripts/dev-install.sh`). Never `cargo install` the crate into a PATH directory. A
   build from a working tree (`ratknife-dev`, CI) prints `ratknife 0.0.0` for `--version`: that is
   expected, only a release commit carries a real version.
@@ -395,7 +393,7 @@ repository, with `cargo`, `gh` and the scripts they call replaced by symlinks to
 `tests/fixtures/record-call.sh`, which appends its name and argv to `$CALLS_LOG` and exits 1 for
 a call whose argv starts with `$FAILING_CALL` (how a ship test says the branch has no pull
 request yet). Where a script reads what `gh` or `curl` prints (`release-tag.sh`,
-`release-unfinished.sh`, `formula-version.sh`, `previous-tag.sh`, `homebrew-formula.sh`), the
+`release-unfinished.sh`, `previous-tag.sh`), the
 program is a symlink to `tests/fixtures/reply-call.sh` instead: it records the same line, exits 1
 with `$FAILING_STDERR` on stderr for a call whose argv starts with `$FAILING_CALL`, else prints
 every file in `$REPLIES` whose name is part of its argv.
@@ -413,7 +411,7 @@ failure and an unformatted commit slipped through. Chaining gates with `&&` and 
 `git commit` does the same.
 
 Install: `scripts/dev-install.sh` builds the release binary and symlinks it as
-`~/.local/bin/ratknife-dev`; `ratknife` on PATH is always the Homebrew release. Never
+`~/.local/bin/ratknife-dev`; `ratknife` on PATH is always an installed release. Never
 `cargo install` the crate into a PATH dir. A milestone is done only after the gates pass
 **and** `ship.sh` has either run `dev-install.sh` or said why it skipped it, so `ratknife-dev`
 is the committed code of every branch that changed what the binary is built from.
@@ -491,12 +489,11 @@ request's fragment (GitHub's Revert button deletes it, which the check refuses, 
 
 **After a merge**, watch the run (`gh run list --workflow release.yml --limit 3`, then
 `gh run watch <id> --exit-status`). For a pull request with a fragment, check that the release
-holds the six assets, that the tap formula names the new version, and that `Cargo.toml` on the
-`stable` branch (what the Nix flake installs) names it too:
+holds the six assets and that `Cargo.toml` on the `stable` branch (what the Nix flake installs)
+names the new version:
 
 ```bash
 gh release view --json tagName,assets --jq '.tagName, .assets[].name'
-gh api repos/piacsek/homebrew-tap/contents/Formula/ratknife.rb -H 'Accept: application/vnd.github.raw+json'
 gh api 'repos/piacsek/ratknife/contents/Cargo.toml?ref=stable' -H 'Accept: application/vnd.github.raw+json'
 ```
 
@@ -509,9 +506,8 @@ A cancelled `release` run is normal (merges in quick succession queue up); a red
 Never push a `v*` tag by hand: tags come only from the `tag` job of the release run. Nothing
 enforces that for the owner; why no tag ruleset does is in `.github/AGENTS.md`.
 
-Never move or delete a tag that has a release: the next run would rebuild and republish it
-and rewrite the tap formula for that old version. If a released version is wrong, release a
-fix on top.
+Never move or delete a tag that has a release: the next run would rebuild and republish it.
+If a released version is wrong, release a fix on top.
 
 Semver: `feat` for a new subcommand, flag or behaviour a user sees (minor), `fix` for a fix
 (patch), `internal` for the rest (patch); no majors for now.

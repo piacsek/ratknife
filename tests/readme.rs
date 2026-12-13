@@ -31,8 +31,8 @@ fn the_readme_names_one_h1() {
 }
 
 #[test]
-fn the_readme_installs_from_the_tap() {
-    assert!(README.contains("\nbrew install piacsek/tap/ratknife\n"));
+fn the_readme_offers_no_homebrew_install() {
+    assert!(!README.contains("brew install"));
 }
 
 #[test]

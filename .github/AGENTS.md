@@ -68,7 +68,7 @@ speed-up, when its pipeline went from about 3 min 20 s to 37 s:
   evaluate the new channel (`error: Stable <version> is not available`). `stable-build` builds the
   same flake, so it never builds with another Rust than the gates. Nixpkgs 26.11 dropped
   `x86_64-darwin`, so the flake offers `x86_64-linux`, `aarch64-linux` and `aarch64-darwin`; an
-  Intel Mac keeps Homebrew or the tarball.
+  Intel Mac keeps the tarball.
 - **Pins.** Every action stays pinned to a commit SHA with the tag in a trailing comment (see
   Releasing internals below for how to bump one).
 - **`main` is protected by a ruleset** (`main`, id 29394436, Settings → Rules): a pull request,
@@ -184,21 +184,12 @@ speed-up, when its pipeline went from about 3 min 20 s to 37 s:
   check is a step, not a job, on purpose: `gh run rerun --failed` reruns the failed jobs and the
   ones that need them, never a job they need, so a separate gate job would keep its old answer.
   Nothing is ever pushed to `main` (the ruleset has no bypass actor, so nothing could be). The
-  `tap` job is skipped outside `piacsek/ratknife` and the attestation in a private repository, so
-  the same file can be proven in a private throwaway repository, as conveyor's was.
-- **The `tap` job of `release.yml` reconciles, it does not replay.** It runs in every release run
-  that is not cancelled (`if: !cancelled() && github.repository == 'piacsek/ratknife'`), built or
-  not, and `scripts/formula-version.sh` decides: the newest published release holding the six
-  assets, written only when the formula names an older version or does not exist yet.
-  Concurrency alone could not keep the formula from going back (a rerun of an old `tap` after a
-  newer release), nor repair a run cancelled between `publish` and `tap`. It still runs one at a
-  time (`concurrency: tap`, `cancel-in-progress: false`), so two writes never race. It pushes
-  with the `TAP_TOKEN` secret, which the owner sets before the first release run (see Owner
-  steps): without it, `tap` fails in every run that has a formula to write, and nothing else in
-  the run depends on it.
-- **The `stable-build` and `stable` jobs of `release.yml` reconcile too.** They move the `stable`
-  branch, which `nix profile install github:piacsek/ratknife/stable` reads, to the commit of the
-  newest release, in two jobs so the one that runs the tag's code holds no write token.
+  attestation is skipped in a private repository, so the same file can be proven in a private
+  throwaway repository, as conveyor's was.
+- **The `stable-build` and `stable` jobs of `release.yml` reconcile, they do not replay.** They
+  move the `stable` branch, which `nix profile install github:piacsek/ratknife/stable` reads, to
+  the commit of the newest release, in two jobs so the one that runs the tag's code holds no write
+  token.
   `stable-build` (`contents: read`) runs after `publish` in every run that is not cancelled
   (`needs: [tag, publish]`, `if: !cancelled()`): `scripts/stable-version.sh` picks the newest
   published `complete` release above the version in `Cargo.toml` on `stable` (a 404 means no
@@ -293,7 +284,6 @@ Each case is a test in `tests/scripts/`:
 | `version-check.sh` | no refusal for the missing tag; repeats are checked against nothing released | `version_check.rs` |
 | `release-unfinished.sh`, `releases.sh` | answer `missing` for a release that does not exist | `release_unfinished.rs` |
 | `previous-tag.sh` | prints `previous_tag=` (empty) for the lowest tag, which the release action treats as unset | `previous_tag.rs` |
-| `formula-version.sh` | reads a 404 as "no formula yet" and picks the newest complete release | `formula_version.rs` |
 | `stable-version.sh` | reads a 404 as "no `stable` yet" and picks the newest complete release | `stable_version.rs` |
 
 A clone without its tags reads as "never released" too. The release and version workflows fetch
@@ -379,7 +369,7 @@ checks out `main` at its current head, not the commit that started it, fetches e
    `::warning::`. With no tag at all there is nothing to resume and `gh` is not called.
 2. Otherwise `scripts/next-version.sh` reads the fragments added since that tag (since the empty
    tree when there is none); none means nothing to release: `build` and `publish` are skipped,
-   `tap` and `stable-build` still run and only reconcile, and the run is green.
+   `stable-build` still runs and only reconciles, and the run is green.
 3. Otherwise `scripts/release-commit.sh` writes the version into `Cargo.toml` and `Cargo.lock` and
    a `CHANGELOG.md` with the new section above the last tag's (the new section alone for the
    first release). Before the changelog it reads `Cargo.toml` with the `build` job's own line and
@@ -421,17 +411,7 @@ commit on `main`), not the release commit the tag points at, which is what was b
 run was not queued behind later merges, the two trees differ only by the version in `Cargo.toml`
 and `Cargo.lock` and by `CHANGELOG.md`.
 
-`tap` runs in every release run that is not cancelled, whether or not this run built anything:
-`scripts/formula-version.sh` picks the newest published `complete` release, and only when
-`Formula/ratknife.rb` in `github.com/piacsek/homebrew-tap` names an older version (or the file is
-missing) does the job regenerate it with `scripts/homebrew-formula.sh <version>` and push it with
-the `TAP_TOKEN` repository secret (a fine-grained token with contents:write on piacsek/homebrew-tap; set
-with `gh secret set TAP_TOKEN --repo piacsek/ratknife`). The formula depends on nothing and its
-`test` block checks only `ratknife --version` and the usage on an unknown argument, all the binary
-does so far (`tests/scripts/homebrew_formula.rs`). The formula never goes backwards: a run
-cancelled between `publish` and `tap` is repaired by the next run, and an old `tap` job run again
-finds a formula already at or past its release and writes nothing. Asset names carry no version so
-`releases/latest/download/` links stay valid.
+Asset names carry no version so `releases/latest/download/` links stay valid.
 
 Merges in quick succession queue up: GitHub keeps one waiting run per group and cancels the
 older waiting one, which is harmless because every run releases everything pending at the head of
@@ -443,15 +423,12 @@ new run reads the head of `main` with the current workflow file and, when the ne
 unfinished (no release, a draft, or an asset missing), finishes it and releases nothing new in
 that run, so fragments merged meanwhile wait for the run after it (dispatch one more if nothing
 else is coming). A rerun (`gh run rerun <id> --failed`) still works but replays the old run: the
-workflow file of its commit, and the tag its `tag` job chose then. If `tap` fails, the next
-release run repairs the formula; to repair it now, start a new run, or run
-`scripts/homebrew-formula.sh <version>` by hand and push the tap. If `stable-build` or `stable`
+workflow file of its commit, and the tag its `tag` job chose then. If `stable-build` or `stable`
 fails, `stable` stays on the release before and every later run tries again. A failed `nix build`
 at a tag is never fixed at that tag: land the fix on `main` through a pull request with a
 fragment, and the release it makes moves `stable` past the broken one. A failure of `gh`, of the
 Nix install or of the toolchain download in `nix build` is fixed by starting a new run. `stable`
-is never pushed by hand. Check with `brew audit --strict --online --formula piacsek/tap/ratknife`
-after changing the formula script.
+is never pushed by hand.
 
 **When the newest tag can never build** (its commit does not compile, or its `Cargo.lock` is
 stale, so every run resumes it and fails again): the tag has no published release, so the rule
@@ -475,16 +452,12 @@ the tag stays read-only), `publish` (`contents: write`, `id-token` and `attestat
 `actions/attest-build-provenance`), the delete job of `delete-closed-branch.yml` and the issue job
 of `sweep.yml` get more.
 
-Installed copies: Homebrew puts the release binary in `$(brew --prefix)/bin/ratknife`; dev builds
-are only reachable as `ratknife-dev`.
+Installed copies: dev builds are only reachable as `ratknife-dev`.
 
 ## Owner steps
 
 Steps only the owner takes, by hand, outside this repository:
 
-- Before merging the pull request that adds `release.yml`: set `TAP_TOKEN` (see the `tap` job
-  above). That merge starts the first release run, and without the secret its `tap` job fails
-  (a rerun once the secret is set writes `Formula/ratknife.rb`).
 - After that merge: rerun `tui_repo ratknife`, which adds `version` to the ruleset's required
   checks (`check` and `audit` are required from the start) and changes nothing else that is
   already set up. Requiring `flake-ok` stays a choice made by hand (see the ruleset bullet under

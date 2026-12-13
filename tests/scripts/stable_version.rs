@@ -210,6 +210,14 @@ fn the_stable_job_asks_the_script_again_before_it_pushes() {
     assert!(check < push, "{job}");
 }
 
+#[test]
+fn the_release_run_writes_no_homebrew_formula() {
+    let release = release_workflow();
+
+    assert!(!release.contains("\n  tap:\n"));
+    assert!(!release.contains("TAP_TOKEN"));
+}
+
 fn stable_version(root: &Path) -> Output {
     stable_version_where(root, "no call fails", "")
 }

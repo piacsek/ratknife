@@ -4,11 +4,7 @@ Cut releases, not corners: one shared toolkit for every Rust TUI.
 
 ## Installation
 
-```sh
-brew install piacsek/tap/ratknife
-```
-
-Or take a tarball from the [latest release](https://github.com/piacsek/ratknife/releases/latest)
+Take a tarball from the [latest release](https://github.com/piacsek/ratknife/releases/latest)
 (macOS arm64 and x86_64, Linux x86_64; each has a `.sha256` and a build-provenance
 attestation), or build the newest release from source with Rust 1.98+:
 
