@@ -1,8 +1,6 @@
 use std::process::ExitCode;
 
-use ratknife::changelog::CHANGELOG;
-
-const USAGE: &str = "ratknife: Cut releases, not corners: one shared toolkit for every Rust TUI\n\nusage: ratknife [--help | --version | changelog]";
+const USAGE: &str = "ratknife: Cut releases, not corners: one shared toolkit for every Rust TUI\n\nusage: ratknife [--help | --version]";
 
 fn main() -> ExitCode {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
@@ -13,10 +11,6 @@ fn main() -> ExitCode {
         }
         [Some("--help" | "-h" | "help")] => {
             println!("{USAGE}");
-            ExitCode::SUCCESS
-        }
-        [Some("changelog")] => {
-            print!("{CHANGELOG}");
             ExitCode::SUCCESS
         }
         _ => {

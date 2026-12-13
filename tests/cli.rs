@@ -117,25 +117,7 @@ fn a_non_utf8_argument_prints_the_usage_on_stderr() {
     assert_eq!(stderr(&launch_with_bytes(b"\xff")), USAGE);
 }
 
-#[test]
-fn changelog_prints_the_bundled_changelog_on_stdout() {
-    assert_eq!(
-        stdout(&launch(&["changelog"])),
-        include_str!("../CHANGELOG.md")
-    );
-}
-
-#[test]
-fn changelog_exits_zero() {
-    assert!(launch(&["changelog"]).status.success());
-}
-
-#[test]
-fn changelog_writes_nothing_on_stderr() {
-    assert!(launch(&["changelog"]).stderr.is_empty());
-}
-
-const USAGE: &str = "ratknife: Cut releases, not corners: one shared toolkit for every Rust TUI\n\nusage: ratknife [--help | --version | changelog]\n";
+const USAGE: &str = "ratknife: Cut releases, not corners: one shared toolkit for every Rust TUI\n\nusage: ratknife [--help | --version]\n";
 
 fn version_line() -> String {
     format!("ratknife {}\n", env!("CARGO_PKG_VERSION"))

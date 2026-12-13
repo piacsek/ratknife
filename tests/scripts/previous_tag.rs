@@ -174,8 +174,7 @@ fn publish_job() -> String {
     )
     .unwrap();
     let start = release.find("\n  publish:\n").unwrap();
-    let end = release.find("\n  stable-build:\n").unwrap();
-    release[start..end].to_string()
+    release[start..].to_string()
 }
 
 const PREVIOUS_STEP: &str = "      - name: Name the release before this one

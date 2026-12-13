@@ -45,7 +45,6 @@ pub fn repository(root: &Path) -> PathBuf {
     fs::write(work.join("CHANGELOG.md"), "## v0.1.0\n").unwrap();
     fs::write(work.join("README.md"), "readme\n").unwrap();
     fs::write(work.join("AGENTS.md"), "agents\n").unwrap();
-    link_script(&work, "dev-install-skippable.sh");
     link_script(&work, "feeds-binary.sh");
     git(&work, &["add", "-A"]);
     git(&work, &["commit", "-qm", "initial"]);
@@ -95,23 +94,6 @@ pub fn isolated(command: &mut Command) -> &mut Command {
         .env_remove("GIT_DIR")
         .env_remove("GIT_WORK_TREE")
         .env_remove("GIT_INDEX_FILE")
-}
-
-pub fn another_build(root: &Path) -> PathBuf {
-    build_in(&root.join("elsewhere"))
-}
-
-pub fn build_in(worktree: &Path) -> PathBuf {
-    let binary = worktree.join("target/release/ratknife");
-    fs::create_dir_all(binary.parent().unwrap()).unwrap();
-    symlink(which("true"), &binary).unwrap();
-    binary
-}
-
-pub fn link_dev_binary(root: &Path, target: &Path) {
-    let bin = root.join("home/.local/bin");
-    fs::create_dir_all(&bin).unwrap();
-    symlink(target, bin.join("ratknife-dev")).unwrap();
 }
 
 pub fn stdout(output: &Output) -> String {

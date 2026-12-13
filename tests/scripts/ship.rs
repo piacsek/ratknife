@@ -3,63 +3,12 @@ use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-use crate::helpers::{
-    another_build, calls, git, isolated, link_dev_binary, link_script, recorder, repository,
-    stderr, stdout,
-};
-
-#[test]
-fn ship_skips_the_dev_install_and_says_why() {
-    let dir = tempfile::tempdir().unwrap();
-    let work = ship_sandbox(dir.path());
-    link_dev_binary(dir.path(), &another_build(dir.path()));
-    fs::write(work.join("README.md"), "changed\n").unwrap();
-
-    let output = ship(dir.path(), "docs: readme");
-
-    assert!(output.status.success(), "{}", stderr(&output));
-    assert_eq!(calls(dir.path()).len(), 3);
-    assert_eq!(calls(dir.path())[0], "cargo fmt");
-    assert_eq!(calls(dir.path())[1], "gates.sh ");
-    assert_eq!(calls(dir.path())[2], "gh pr view topic --json number");
-    assert!(
-        stdout(&output).contains(
-            "skipping dev-install: nothing on this branch feeds the binary, and ratknife-dev is another worktree's build\n"
-        ),
-        "{}",
-        stdout(&output)
-    );
-    assert_eq!(pushed_subject(dir.path()), "docs: readme");
-}
-
-#[test]
-fn ship_runs_the_dev_install_when_the_commit_feeds_the_binary() {
-    let dir = tempfile::tempdir().unwrap();
-    let work = ship_sandbox(dir.path());
-    link_dev_binary(dir.path(), &another_build(dir.path()));
-    fs::write(work.join("src/main.rs"), "fn main() { }\n").unwrap();
-
-    let output = ship(dir.path(), "fix: main");
-
-    assert!(output.status.success(), "{}", stderr(&output));
-    assert_eq!(calls(dir.path()).len(), 4);
-    assert_eq!(calls(dir.path())[0], "cargo fmt");
-    assert_eq!(calls(dir.path())[1], "gates.sh ");
-    assert_eq!(calls(dir.path())[2], "dev-install.sh ");
-    assert_eq!(calls(dir.path())[3], "gh pr view topic --json number");
-    assert!(
-        !stdout(&output).contains("skipping dev-install"),
-        "{}",
-        stdout(&output)
-    );
-    assert_eq!(pushed_subject(dir.path()), "fix: main");
-}
+use crate::helpers::{calls, git, isolated, link_script, recorder, repository, stderr, stdout};
 
 #[test]
 fn the_first_push_opens_the_draft_with_the_commit_subject_and_the_template() {
     let dir = tempfile::tempdir().unwrap();
     let work = ship_sandbox(dir.path());
-    link_dev_binary(dir.path(), &another_build(dir.path()));
     template(&work);
 
     let output = first_ship(dir.path(), "docs(readme): say what it does");
@@ -84,7 +33,6 @@ fn the_first_push_opens_the_draft_with_the_commit_subject_and_the_template() {
 fn the_title_is_the_first_line_of_a_longer_message() {
     let dir = tempfile::tempdir().unwrap();
     let work = ship_sandbox(dir.path());
-    link_dev_binary(dir.path(), &another_build(dir.path()));
     template(&work);
 
     let output = first_ship(dir.path(), "docs: readme\n\nA body\nof two lines");
@@ -104,7 +52,6 @@ fn the_title_is_the_first_line_of_a_longer_message() {
 fn a_missing_template_still_opens_the_draft_with_an_empty_body() {
     let dir = tempfile::tempdir().unwrap();
     ship_sandbox(dir.path());
-    link_dev_binary(dir.path(), &another_build(dir.path()));
 
     let output = first_ship(dir.path(), "docs: readme");
 
@@ -123,7 +70,6 @@ fn a_missing_template_still_opens_the_draft_with_an_empty_body() {
 fn a_branch_that_has_a_pull_request_opens_no_other() {
     let dir = tempfile::tempdir().unwrap();
     let work = ship_sandbox(dir.path());
-    link_dev_binary(dir.path(), &another_build(dir.path()));
     template(&work);
 
     let output = ship(dir.path(), "docs: readme");
@@ -145,7 +91,6 @@ fn ship_commits_and_pushes_nothing_when_a_new_file_holds_a_listed_term() {
     let dir = tempfile::tempdir().unwrap();
     let work = ship_sandbox(dir.path());
     scrubbing_gates(&work);
-    link_dev_binary(dir.path(), &another_build(dir.path()));
     denylist(dir.path(), "zz-secret-term\n");
     fs::write(work.join("notes.md"), "notes about zz-secret-term\n").unwrap();
 
@@ -164,17 +109,15 @@ fn ship_commits_and_pushes_nothing_when_a_new_file_holds_a_listed_term() {
 fn ship_commits_and_pushes_nothing_when_what_it_staged_holds_a_listed_term_the_gates_never_saw() {
     let dir = tempfile::tempdir().unwrap();
     let work = ship_sandbox(dir.path());
-    link_dev_binary(dir.path(), &another_build(dir.path()));
     denylist(dir.path(), "zz-secret-term\n");
     fs::write(work.join("notes.md"), "notes about zz-secret-term\n").unwrap();
 
     let output = ship(dir.path(), "docs: notes");
 
     assert!(!output.status.success(), "{}", stdout(&output));
-    assert_eq!(calls(dir.path()).len(), 3);
+    assert_eq!(calls(dir.path()).len(), 2);
     assert_eq!(calls(dir.path())[0], "cargo fmt");
     assert_eq!(calls(dir.path())[1], "gates.sh ");
-    assert_eq!(calls(dir.path())[2], "dev-install.sh ");
     assert_eq!(local_subject(&work), "initial");
     assert!(!pushed(dir.path()));
 }
@@ -183,7 +126,6 @@ fn ship_commits_and_pushes_nothing_when_what_it_staged_holds_a_listed_term_the_g
 fn ship_commits_but_pushes_nothing_when_its_message_holds_a_listed_term() {
     let dir = tempfile::tempdir().unwrap();
     let work = ship_sandbox(dir.path());
-    link_dev_binary(dir.path(), &another_build(dir.path()));
     denylist(dir.path(), "zz-secret-term\n");
     fs::write(work.join("README.md"), "changed\n").unwrap();
 
@@ -210,7 +152,6 @@ fn ship_commits_but_pushes_nothing_when_its_message_holds_a_listed_term() {
 fn after_a_refused_message_a_soft_reset_and_a_clean_message_ship() {
     let dir = tempfile::tempdir().unwrap();
     let work = ship_sandbox(dir.path());
-    link_dev_binary(dir.path(), &another_build(dir.path()));
     denylist(dir.path(), "zz-secret-term\n");
     fs::write(work.join("README.md"), "changed\n").unwrap();
     first_ship(dir.path(), "fix: port the zz-secret-term workaround");
@@ -226,7 +167,6 @@ fn after_a_refused_message_a_soft_reset_and_a_clean_message_ship() {
 fn after_a_refused_branch_name_a_rename_ships() {
     let dir = tempfile::tempdir().unwrap();
     let work = ship_sandbox(dir.path());
-    link_dev_binary(dir.path(), &another_build(dir.path()));
     denylist(dir.path(), "zz-secret-term\n");
     git(&work, &["checkout", "-qb", "zz-secret-term-fix"]);
     fs::write(work.join("README.md"), "changed\n").unwrap();
@@ -253,7 +193,6 @@ fn after_a_refused_branch_name_a_rename_ships() {
 fn after_a_refused_merge_message_an_amended_merge_ships() {
     let dir = tempfile::tempdir().unwrap();
     let work = ship_sandbox(dir.path());
-    link_dev_binary(dir.path(), &another_build(dir.path()));
     denylist(dir.path(), "zz-secret-term\n");
     merging_main(&work);
     let refused = first_ship(dir.path(), "Merge the zz-secret-term fix");
@@ -275,7 +214,6 @@ fn after_a_refused_merge_message_an_amended_merge_ships() {
 fn ship_pushes_nothing_from_a_branch_named_after_a_listed_term() {
     let dir = tempfile::tempdir().unwrap();
     let work = ship_sandbox(dir.path());
-    link_dev_binary(dir.path(), &another_build(dir.path()));
     denylist(dir.path(), "zz-secret-term\n");
     git(&work, &["checkout", "-qb", "zz-secret-term-fix"]);
     fs::write(work.join("README.md"), "changed\n").unwrap();
@@ -291,7 +229,6 @@ fn ship_pushes_nothing_when_an_earlier_unpushed_commit_added_a_listed_term_the_t
  {
     let dir = tempfile::tempdir().unwrap();
     let work = ship_sandbox(dir.path());
-    link_dev_binary(dir.path(), &another_build(dir.path()));
     denylist(dir.path(), "zz-secret-term\n");
     fs::write(work.join("README.md"), "about zz-secret-term\n").unwrap();
     git(&work, &["commit", "-qam", "docs: readme"]);
@@ -307,7 +244,6 @@ fn ship_pushes_nothing_when_an_earlier_unpushed_commit_added_a_listed_term_the_t
 fn a_clean_ship_with_a_denylist_pushes_and_opens_the_draft() {
     let dir = tempfile::tempdir().unwrap();
     let work = ship_sandbox(dir.path());
-    link_dev_binary(dir.path(), &another_build(dir.path()));
     denylist(dir.path(), "zz-secret-term\n");
     fs::write(work.join("README.md"), "changed\n").unwrap();
 
@@ -339,7 +275,6 @@ fn ship_sandbox(root: &Path) -> PathBuf {
     link_script(&work, "ship.sh");
     link_script(&work, "scrub-check.sh");
     symlink(recorder(), work.join("scripts/gates.sh")).unwrap();
-    symlink(recorder(), work.join("scripts/dev-install.sh")).unwrap();
     fs::create_dir_all(root.join("bin")).unwrap();
     symlink(recorder(), root.join("bin/cargo")).unwrap();
     symlink(recorder(), root.join("bin/gh")).unwrap();

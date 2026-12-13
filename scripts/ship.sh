@@ -9,11 +9,6 @@ if [ "$branch" = "main" ]; then
 fi
 cargo fmt
 scripts/gates.sh
-if reason="$(scripts/dev-install-skippable.sh)"; then
-  echo "skipping dev-install: $reason"
-else
-  scripts/dev-install.sh
-fi
 git add -A
 scripts/scrub-check.sh
 if git diff --cached --quiet && [ -n "$(git rev-list HEAD --not --remotes)" ]; then
