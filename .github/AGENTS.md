@@ -61,6 +61,10 @@ speed-up, when its pipeline went from about 3 min 20 s to 37 s:
   non-merge commits and drop its merge commits, so a rule broken in one commit and undone inside
   a merge of `main` could land although the check never saw that tree. If another merge method is
   ever allowed, the check must first learn to judge what that method lands.
+- **An Actions event policy lets `pull_request_target` run.** GitHub blocks that event on a
+  public repository with no event policy: the run ends in a startup failure with no job, so the
+  required `version` check never reports and every pull request stays blocked. Policy 31061
+  allows `pull_request_target` for `version.yml` only.
 - **`version.yml` keeps the version out of pull requests.** One job, named `version`. It runs on
   `pull_request_target` (opened, synchronize, reopened, edited; base `main` only), not
   `pull_request`, because that event runs the workflow as it is on `main`: a pull request that
