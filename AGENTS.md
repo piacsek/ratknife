@@ -27,7 +27,8 @@ does not read binary files, commit authors, the PR body, or anything pushed with
 ## Layout
 
 ```
-src/main.rs                   the binary: `--version`/`-V`/`version`, `--help`/`-h`/`help`, the usage on anything else
+src/lib.rs                    `ratknife::main`: `--version`/`-V`/`version`, `--help`/`-h`/`help`, the usage on anything else
+src/main.rs                   the binary: calls `ratknife::main`, as a project's `examples/ratknife.rs` does
 CHANGELOG.md                  only its `# Changelog` heading on `main`; each release commit writes its sections
 rust-toolchain.toml           the one Rust version that local gates and CI run; see Development
 scripts/gates.sh              the quality gates; fails loudly, never pipe it through tail
@@ -45,6 +46,7 @@ scripts/previous-tag.sh       `<tag>`: the highest `vX.Y.Z` tag below it, for th
 scripts/release-tag.sh        the `tag` job of `release.yml`: resume an unfinished tag, else tag what is pending, else nothing
 changes/                      one fragment per pull request that feeds the binary; add-only, see Releasing
 tests/cli.rs                  runs the real binary
+tests/library.rs              `ratknife::main` stays callable from another crate
 tests/scripts/                runs the scripts in a scratch directory and repository, with `tests/fixtures/` standing in for `cargo`, `gh` and the scripts they call
 tests/AGENTS.md               the testing traps hit so far
 .github/AGENTS.md             CI, the `main` ruleset and the release internals
